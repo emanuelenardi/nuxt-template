@@ -1,4 +1,4 @@
-// Script version: 5 (shared by the projects: keep the copies identical and bump this number on every change)
+// Script version: 6 (shared by the projects: keep the copies identical and bump this number on every change)
 // Checks the i18n/locales/*.json files of the project (another folder with `--locales-directory <path>`,
 // e.g. a Nuxt layer's):
 //   1. no key is written twice in the same object of a locale file: JSON.parse keeps only the last
@@ -9,6 +9,9 @@
 //   3. with two or more locale files, every locale has the same keys as all the others, except the
 //      keys under a `--default-locale-only <prefix>` (repeatable), which only the default locale has
 //      (e.g. `--default-locale-only admin.` for an Italian-only back office)
+//   4. no message holds a bare `@`: vue-i18n reads it as a linked message (`@:key`), so the message
+//      fails to compile and the whole locale stops loading, with no console error; a literal one is
+//      written {'@'}
 // Exits with 1 when any of these fails. It also warns, without failing, about the keys of the
 // default locale that no source file seems to use: a key built at runtime can't be found for sure.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -38,6 +41,22 @@ const QUOTED_KEY_PATTERN = /['"`]([a-zA-Z][\w-]*(?:\.[\w-]+)+)['"`]/g
 // The fixed start of a key built at runtime: `status.${value}`, 'status.' + value, or one with the
 // variable inside a segment, `bracket.level${level}.name`
 const DYNAMIC_PREFIX_PATTERN = /['"`]([a-zA-Z][\w-]*\.(?:[\w-]+\.)*[\w-]*)(?:\$\{|['"]\s*\+)/g
+
+// An `@` that neither starts a linked message (`@:key`, `@.lower:key`) nor sits in a literal {'@'}
+const BARE_AT_PATTERN = /(?<!\{')@(?!(?:\.[a-z]+)?:)/
+
+/** Lists the keys whose message holds a bare `@` */
+function findBareAtSigns(object, prefix = '', keys = []) {
+  for (const [key, value] of Object.entries(object)) {
+    const fullKey = prefix ? `${prefix}.${key}` : key
+    if (value !== null && typeof value === 'object') {
+      findBareAtSigns(value, fullKey, keys)
+    } else if (typeof value === 'string' && BARE_AT_PATTERN.test(value)) {
+      keys.push(fullKey)
+    }
+  }
+  return keys
+}
 
 function flattenKeys(object, prefix = '', keys = new Set()) {
   for (const [key, value] of Object.entries(object)) {
@@ -141,6 +160,13 @@ for (const [locale, text] of textByLocale) {
   if (duplicates.length > 0) duplicatesByLocale.set(locale, duplicates)
 }
 
+// Messages with a bare @
+const bareAtSignsByLocale = new Map()
+for (const [locale, text] of textByLocale) {
+  const keys = findBareAtSigns(JSON.parse(text))
+  if (keys.length > 0) bareAtSignsByLocale.set(locale, keys)
+}
+
 // Literal keys used in the code but missing from the default locale, and every key the code seems
 // to use, for the unused-key warning
 const missingInDefault = new Map()
@@ -194,6 +220,12 @@ for (const [locale, duplicates] of duplicatesByLocale) {
   console.error('')
 }
 
+for (const [locale, keys] of bareAtSignsByLocale) {
+  console.error(`${keys.length} message(s) of ${locale}.json with a bare @ (write a literal one as {'@'}):\n`)
+  for (const key of keys) console.error(`  ${key}`)
+  console.error('')
+}
+
 if (missingInDefault.size > 0) {
   console.error(`${missingInDefault.size} key(s) used in the code but missing from ${defaultLocale}.json:\n`)
   for (const key of sortedList(missingInDefault.keys())) {
@@ -207,10 +239,14 @@ for (const [locale, missing] of missingByLocale) {
   for (const key of missing) console.error(`  ${key}`)
 }
 
-if (duplicatesByLocale.size > 0 || missingInDefault.size > 0 || missingByLocale.size > 0) process.exit(1)
+const hasErrors = duplicatesByLocale.size > 0
+  || bareAtSignsByLocale.size > 0
+  || missingInDefault.size > 0
+  || missingByLocale.size > 0
+if (hasErrors) process.exit(1)
 
 const localeNames = [...keysByLocale.keys()].join(', ')
 const parityNote = keysByLocale.size > 1
   ? `all locales have the same keys (${localeNames})`
   : `single locale (${localeNames}), parity check skipped`
-console.log(`No duplicate keys; all literal t() keys exist in ${defaultLocale}.json; ${parityNote}.`)
+console.log(`No duplicate keys; no bare @; all literal t() keys exist in ${defaultLocale}.json; ${parityNote}.`)
