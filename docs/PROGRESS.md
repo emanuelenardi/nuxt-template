@@ -2,4 +2,4 @@
 
 ## Decisions
 
-- **Started from `nuxt-template`** (YYYY-MM-DD).
+- **Started from a project template** (YYYY-MM-DD).

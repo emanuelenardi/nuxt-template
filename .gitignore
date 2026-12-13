@@ -18,6 +18,9 @@ logs
 .env.*
 !.env.example
 
+# Local list of projects left out of shared:status
+scripts/shared-status.skip
+
 # Tool caches
 .eslintcache
 .wrangler

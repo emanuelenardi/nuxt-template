@@ -10,8 +10,12 @@ import { fileURLToPath } from 'node:url'
 
 const templateRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const codingRoot = resolve(templateRoot, '..', '..')
-// Old or throwaway projects that should not get the shared pieces
-const SKIPPED_PROJECTS = ['MagicTheGathering/league', 'personal/experiments', 'personal/HarpoLab-layers']
+// Projects that should not get the shared pieces, one `owner/name` per line. The file is not
+// committed: this repository is public and the names are not.
+const SKIP_FILE = join(templateRoot, 'scripts', 'shared-status.skip')
+const SKIPPED_PROJECTS = existsSync(SKIP_FILE)
+  ? readFileSync(SKIP_FILE, 'utf8').split('\n').map(line => line.trim()).filter(Boolean)
+  : []
 const MARKER = /^\/\/ @shared (\S+) v(\d+)\b/
 // The first-line path comment some repos require ("// shared\utils\timeSince.ts")
 const PATH_HEADER = /^\/\/ (app|server|shared|scripts|test)\\\S+$/

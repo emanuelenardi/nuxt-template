@@ -1,4 +1,4 @@
-// @shared timeSince.test v1 (keep the copies identical: change it in personal/nuxt-template first, bump the number)
+// @shared timeSince.test v2 (keep the copies identical: change it in the template first, bump the number)
 import { describe, expect, it } from 'vitest'
 import {
   formatElapsed,
